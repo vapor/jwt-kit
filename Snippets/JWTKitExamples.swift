@@ -126,41 +126,30 @@ if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, *) {
 
 extension DataProtocol {
     func base64URLDecodedBytes() -> [UInt8] {
-        guard #available(macOS 13, iOS 16, tvOS 16, watchOS 9, *) else {
-            var bytes = self.map { byte -> UInt8 in
-                switch byte {
-                case UInt8(ascii: "-"): UInt8(ascii: "+")
-                case UInt8(ascii: "_"): UInt8(ascii: "/")
-                default: byte
-                }
-            }
-            bytes.append(contentsOf: [UInt8](repeating: UInt8(ascii: "="), count: (4 - bytes.count % 4) % 4))
-            return [UInt8](Data(base64Encoded: Data(bytes)) ?? Data())
-        }
         let string = String(decoding: self, as: UTF8.self)
-            .replacing("-", with: "+")
-            .replacing("_", with: "/")
+            .replacingAll("-", with: "+")
+            .replacingAll("_", with: "/")
         let padding = string.count % 4 == 0 ? "" : String(repeating: "=", count: 4 - string.count % 4)
         return [UInt8](Data(base64Encoded: string + padding) ?? Data())
     }
 
     func base64URLEncodedBytes() -> [UInt8] {
+        Data(self).base64EncodedString()
+            .replacingAll("+", with: "-")
+            .replacingAll("/", with: "_")
+            .replacingAll("=", with: "")
+            .utf8.map { $0 }
+    }
+}
+
+extension String {
+    fileprivate func replacingAll(_ target: String, with replacement: String) -> String {
+        #if canImport(Darwin)
         guard #available(macOS 13, iOS 16, tvOS 16, watchOS 9, *) else {
-            return Data(self).base64EncodedData().compactMap { byte -> UInt8? in
-                switch byte {
-                case UInt8(ascii: "+"): UInt8(ascii: "-")
-                case UInt8(ascii: "/"): UInt8(ascii: "_")
-                case UInt8(ascii: "="): nil
-                default: byte
-                }
-            }
+            return self.replacingOccurrences(of: target, with: replacement)
         }
-        return Data(self).base64EncodedString()
-            .replacing("+", with: "-")
-            .replacing("/", with: "_")
-            .replacing("=", with: "")
-            .utf8
-            .map { UInt8($0) }
+        #endif
+        return self.replacing(target, with: replacement)
     }
 }
 
