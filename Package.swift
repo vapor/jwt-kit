@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "jwt-kit",
     platforms: [
-        .macOS(.v13),
+        .macOS(.v12),
         .iOS(.v15),
         .tvOS(.v15),
         .watchOS(.v8),

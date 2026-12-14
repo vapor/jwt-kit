@@ -127,19 +127,29 @@ if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, *) {
 extension DataProtocol {
     func base64URLDecodedBytes() -> [UInt8] {
         let string = String(decoding: self, as: UTF8.self)
-            .replacing("-", with: "+")
-            .replacing("_", with: "/")
+            .replacingAll("-", with: "+")
+            .replacingAll("_", with: "/")
         let padding = string.count % 4 == 0 ? "" : String(repeating: "=", count: 4 - string.count % 4)
         return [UInt8](Data(base64Encoded: string + padding) ?? Data())
     }
 
     func base64URLEncodedBytes() -> [UInt8] {
         Data(self).base64EncodedString()
-            .replacing("+", with: "-")
-            .replacing("/", with: "_")
-            .replacing("=", with: "")
-            .utf8
-            .map { UInt8($0) }
+            .replacingAll("+", with: "-")
+            .replacingAll("/", with: "_")
+            .replacingAll("=", with: "")
+            .utf8.map { $0 }
+    }
+}
+
+extension String {
+    fileprivate func replacingAll(_ target: String, with replacement: String) -> String {
+        #if canImport(Darwin)
+        guard #available(macOS 13, iOS 16, tvOS 16, watchOS 9, *) else {
+            return self.replacingOccurrences(of: target, with: replacement)
+        }
+        #endif
+        return self.replacing(target, with: replacement)
     }
 }
 
