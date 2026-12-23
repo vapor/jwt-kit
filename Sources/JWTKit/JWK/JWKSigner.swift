@@ -5,6 +5,7 @@ actor JWKSigner: Sendable {
     let parser: any JWTParser
     let serializer: any JWTSerializer
     private(set) var signer: JWTSigner?
+    private var signers: [JWK.Algorithm: JWTSigner] = [:]
 
     init(
         jwk: JWK,
@@ -22,12 +23,16 @@ actor JWKSigner: Sendable {
     }
 
     func makeSigner(for algorithm: JWK.Algorithm) throws -> JWTSigner {
+        if let existing = self.signers[algorithm] {
+            return existing
+        }
+
         guard let key = try jwk.getKey(for: algorithm) else {
             throw JWTError.invalidJWK(reason: "Unable to create signer with given algorithm")
         }
 
         let signer = JWTSigner(algorithm: key, parser: parser, serializer: serializer)
-        self.signer = signer
+        self.signers[algorithm] = signer
         return signer
     }
 }
