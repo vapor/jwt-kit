@@ -350,6 +350,62 @@ struct JWTKitTests {
         #expect(foo.bar == 42)
     }
 
+    @Test("Forged token with different alg does not poison JWK without alg")
+    func forgedTokenWithDifferentAlgDoesNotPoisonJWKWithoutAlg() async throws {
+        let modulus =
+            "mSfWGBcXRBPgnwnL_ymDCkBaL6vcMcLpBEomzf-wZPajcQFiq4n4MHScyo85Te6GU-YuErVvHKK0D72JhMNWAQXbiF5Hh7swSYX9QsycWwHBgOBNfp51Fm_HTU7ikDBEdSonrmSep8wNqi_PX2_jVBsoxYNeiCQyDLFLHOAAcbIE4Y6lpJy76GpdHJscMO2RsUznjv5VPOQVa_BlQRIIZ0YoSsq9EEZna9O370wZy8jnOthQIXoegQ7sItS1JMKk4X5DdoRenIfbfWLy88XxKOPlIHA5ekT8TyzeI2Uqkg3YMETTDPrSROVO1Qdl2W1uMdfIZ94DgKpZN2VW-w0fLw"
+        let exponent = "AQAB"
+        let privateExponent =
+            "awDmF9aqLqokmXjiydda8mKboArWwP2Ih7K3Ad3Og_u9nUp2gZrXiCMxGGSQiN5Jg3yiW_ffNYaHfyfRWKyQ_g31n4UfPLmPtw6iL3V9GChV5ZDRE9HpxE88U8r1h__xFFrrdnBeWKW8NldI70jg7vY6uiRae4uuXCfSbs4iAUxmRVKWCnV7JE6sObQKUV_EJkBcyND5Y97xsmWD0nPmXCnloQ84gF-eTErJoZBvQhJ4BhmBeUlREHmDKssaxVOCK4l335DKHD1vbuPk9e49M71BK7r2y4Atqk3TEetnwzMs3u-L9RqHaGIBw5u324uGweY7QeD7HFdAUtpjOq_MQQ"
+
+        struct Foo: JWTPayload {
+            var bar: Int
+            func verify(using _: some JWTAlgorithm) throws {}
+        }
+
+        let signingCollection = try await JWTKeyCollection()
+            .add(
+                rsa: Insecure.RSA.PrivateKey(
+                    modulus: modulus,
+                    exponent: exponent,
+                    privateExponent: privateExponent
+                ),
+                digestAlgorithm: .sha256,
+                kid: "vapor"
+            )
+        let validJWT = try await signingCollection.sign(Foo(bar: 42), kid: "vapor")
+
+        let jwksString = """
+            {
+                "keys": [
+                    {
+                        "kty": "RSA",
+                        "use": "sig",
+                        "kid": "vapor",
+                        "n": "\(modulus)",
+                        "e": "\(exponent)"
+                    }
+                ]
+            }
+            """
+
+        let verifyingCollection = try await JWTKeyCollection().add(jwksJSON: jwksString)
+
+        // Attacker sends a forged token with alg=PS512 and an invalid signature.
+        let forgedHeader = Data(#"{"alg":"PS512","kid":"vapor","typ":"JWT"}"#.utf8).base64URLEncodedString()
+        let forgedPayload = Data(#"{"bar":99}"#.utf8).base64URLEncodedString()
+        let forgedSignature = Data(repeating: 0, count: 256).base64URLEncodedString()
+        let forgedJWT = "\(forgedHeader).\(forgedPayload).\(forgedSignature)"
+
+        await #expect(throws: JWTError.self) {
+            _ = try await verifyingCollection.verify(forgedJWT, as: Foo.self)
+        }
+
+        // Subsequent valid RS256 token for the same JWK must still verify.
+        let foo = try await verifyingCollection.verify(validJWT, as: Foo.self)
+        #expect(foo.bar == 42)
+    }
+
     @Test("Test Microsoft JWKS")
     func addMicrosoftJWKS() async throws {
         await #expect(throws: Never.self) {
