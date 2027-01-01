@@ -10,6 +10,45 @@ public struct JWKS: Codable, Equatable, Sendable {
         self.keys = keys
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case keys
+    }
+
+    private struct DecodedJWK: Decodable {
+        private enum CodingKeys: String, CodingKey {
+            case keyType = "kty"
+        }
+
+        let jwk: JWK?
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let keyType = try container.decode(String.self, forKey: .keyType)
+            guard JWK.KeyType(rawValue: keyType) != nil else {
+                self.jwk = nil
+                return
+            }
+            self.jwk = try JWK(from: decoder)
+        }
+    }
+
+    /// Decodes a JWK Set, ignoring entries whose `kty` value is not recognized
+    /// in accordance with RFC 7517 Section 5.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        var keysContainer = try container.nestedUnkeyedContainer(forKey: .keys)
+        var keys: [JWK] = []
+        if let count = keysContainer.count {
+            keys.reserveCapacity(count)
+        }
+        while !keysContainer.isAtEnd {
+            if let jwk = try keysContainer.decode(DecodedJWK.self).jwk {
+                keys.append(jwk)
+            }
+        }
+        self.keys = keys
+    }
+
     /// Two sets are equal if they hold the same keys, in any order and ignoring duplicates.
     /// RFC 7517 section 5.1: by default, the order of the keys does not imply a preference.
     public static func == (lhs: JWKS, rhs: JWKS) -> Bool {
